@@ -1,0 +1,86 @@
+---
+title: MQTT Signals Recipe
+description: Wake devices over MQTT with publish-only signals and short subscribe-only tickets.
+---
+
+# MQTT Signals Recipe
+
+This recipe adds an MQTT signal channel beside FCM, or in place of it. The server publishes a small signal to a device's own topic, and the device fetches its pending commands over HTTP. Nothing changes in how commands are stored or delivered. A lost signal only means the device syncs at its next push or poll.
+
+## How it fits together
+
+1. The server publishes `{"type":"sync"}` to `{prefix}/devices/{deviceId}/signals` whenever it would push to the device (`mqttSignalAdapter`).
+2. The device asks `GET /agent/signals/ticket` for a ticket, using its device token. The ticket is signed and names exactly one topic, its own, and it expires (one hour by default).
+3. The device connects to the broker with the ticket, subscribes to that topic, and syncs on every signal. When the connection drops or the ticket expires, it gets a new ticket.
+4. The broker's authorizer checks only the ticket's signature and expiry, then allows subscribe on the topics it names. It needs no database. Devices are never allowed to publish.
+
+When the channel is off, the ticket route answers `ticket: null` and devices keep relying on push and polling.
+
+## Server
+
+```typescript
+import { createMDM } from '@openmdm/core';
+import { fcmPushAdapter } from '@openmdm/push-fcm';
+import { mqttSignalAdapter } from '@openmdm/push-mqtt';
+
+export const mdm = createMDM({
+  database,
+  push: [
+    fcmPushAdapter({ credentialPath: './firebase-service-account.json', dataOnly: true }),
+    mqttSignalAdapter({
+      brokerUrl: process.env.MQTT_BROKER_URL!,
+      username: process.env.MQTT_USERNAME,
+      password: process.env.MQTT_PASSWORD,
+    }),
+  ],
+  signals: {
+    // Shared with the broker's authorizer. Keep it out of source control.
+    secret: process.env.SIGNAL_TICKET_SECRET!,
+    // What devices connect to. For AWS IoT with a custom authorizer:
+    url: 'wss://<iot-endpoint>/mqtt?x-amz-customauthorizer-name=<authorizer>',
+  },
+  enrollment: { deviceSecret: process.env.DEVICE_SECRET! },
+});
+```
+
+`signals.topicPrefix` and the adapter's `topicPrefix` must match. Both default to `openmdm`.
+
+With a list of adapters, a send succeeds when any adapter delivers. FCM still matters if devices rely on it for anything the signal channel can't do, such as reaching a device whose MQTT connection is down.
+
+## Ticket format
+
+```
+base64url(JSON { sub, topics, exp }) "." base64url(HMAC-SHA256(secret, first part))
+```
+
+`sub` is the device ID, `topics` the exact topic names the holder may subscribe to, and `exp` the expiry in Unix seconds. `@openmdm/core` exports `verifySignalTicket(token, secret)` for an authorizer to use. It depends only on `node:crypto`. It throws on a malformed, wrongly signed or expired ticket. Treat a throw as a refused connection.
+
+A ticket is issued to devices that are `pending`, `enrolled` or `unenrolling`. An unenrolling device still has to fetch its unenroll command. Blocked and unenrolled devices get `null`.
+
+## Device
+
+`@openmdm/client` exposes the route:
+
+```typescript
+const ticket = await client.getSignalTicket();
+if (ticket) {
+  // connect to ticket.url, present ticket.token, subscribe to ticket.topics,
+  // and call client.getPendingCommands() on every signal.
+}
+```
+
+Reconnect with a fresh ticket when the connection drops, backing off with jitter. A whole fleet reconnects at once after a broker restart.
+
+## Testing locally
+
+`@openmdm/push-mqtt` has a round-trip suite that runs against any broker:
+
+```bash
+docker run -d -p 1883:1883 -p 9001:9001 \
+  -v "$PWD/packages/push/mqtt/tests/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" \
+  eclipse-mosquitto:2
+MQTT_TEST_BROKER_URL=mqtt://localhost:1883 pnpm --filter @openmdm/push-mqtt test:broker
+MQTT_TEST_BROKER_URL=ws://localhost:9001 pnpm --filter @openmdm/push-mqtt test:broker
+```
+
+That broker is anonymous and checks no tickets. It tests delivery, not authorization.

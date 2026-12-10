@@ -14,7 +14,7 @@
  */
 
 import { createMDMClient } from '@openmdm/client';
-import { createMDM, createSilentLogger, type MDMInstance } from '@openmdm/core';
+import { createMDM, createSilentLogger, type MDMInstance, verifySignalTicket } from '@openmdm/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { honoAdapter } from '../src/index';
 
@@ -264,6 +264,7 @@ function buildStack(config?: {
   deviceTokenRenewalGraceSeconds?: number;
   timestampToleranceSeconds?: number;
   rateLimit?: false | { windowSeconds?: number; max?: number };
+  signals?: { secret: string; url: string };
 }) {
   const db = createMemoryAdapter();
 
@@ -277,6 +278,7 @@ function buildStack(config?: {
         ? { timestampToleranceSeconds: config.timestampToleranceSeconds }
         : {}),
     },
+    ...(config?.signals && { signals: config.signals }),
     auth: {
       getUser: async () => null,
       deviceTokenSecret: 'contract-test-token-secret',
@@ -398,6 +400,27 @@ describe('client ↔ server agent contract', () => {
 
     await stack.client.unregisterPushToken('fcm');
     expect(stack.db._pushTokens.get(`${deviceId}:fcm`)).toBeUndefined();
+  });
+
+  it('gets no signal ticket while the server has no signal channel', async () => {
+    await stack.client.enroll(enrollmentRequest());
+
+    await expect(stack.client.getSignalTicket()).resolves.toBeNull();
+  });
+
+  it('gets a signal ticket for its own topic when the server has a signal channel', async () => {
+    const withSignals = buildStack({
+      signals: { secret: 'contract-signal-secret', url: 'wss://broker.contract.test/mqtt' },
+    });
+    const { deviceId } = await withSignals.client.enroll(enrollmentRequest());
+
+    const ticket = await withSignals.client.getSignalTicket();
+
+    expect(ticket).toMatchObject({
+      url: 'wss://broker.contract.test/mqtt',
+      topics: [`openmdm/devices/${deviceId}/signals`],
+    });
+    expect(verifySignalTicket(ticket?.token ?? '', 'contract-signal-secret').sub).toBe(deviceId);
   });
 
   it('proactively refreshes the device token', async () => {

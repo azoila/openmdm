@@ -2,6 +2,7 @@
   "title": "Recipes",
   "pages": [
     "webhooks",
-    "kiosk"
+    "kiosk",
+    "mqtt-signals"
   ]
 }

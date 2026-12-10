@@ -42,6 +42,7 @@ import { createMemoryPluginStorageAdapter, createPluginStorageAdapter } from './
 import { combinePushAdapters } from './push';
 import { createMessageQueueManager } from './queue';
 import { createScheduleManager } from './schedule';
+import { deviceSignalTopic, SIGNAL_TICKET_TTL_SECONDS, signSignalTicket } from './signal-ticket';
 import { createTenantManager } from './tenant';
 import type {
   Application,
@@ -104,6 +105,7 @@ import type {
   ScheduleManager,
   ScopedMDM,
   SendCommandInput,
+  SignalTicketGrant,
   TenantManager,
   UpdateApplicationInput,
   UpdateDeviceInput,
@@ -152,6 +154,14 @@ export { combinePushAdapters } from './push';
 export { createMessageQueueManager } from './queue';
 export { createScheduleManager } from './schedule';
 export * from './schema';
+export {
+  deviceSignalTopic,
+  isTopicSafeId,
+  SIGNAL_TICKET_TTL_SECONDS,
+  type SignalTicket,
+  signSignalTicket,
+  verifySignalTicket,
+} from './signal-ticket';
 // Re-export enterprise manager factories
 export { createTenantManager } from './tenant';
 // Re-export all types
@@ -199,6 +209,15 @@ export function createMDM(config: MDMConfig): MDMInstance {
   } else {
     pushProvider = push;
     pushAdapter = createPushAdapter(push, database, logger);
+  }
+
+  // Signal channel: refuse a config that would sign tickets with an empty key.
+  const signals = config.signals;
+  if (signals && !signals.secret) {
+    throw new Error('signals.secret must not be empty');
+  }
+  if (signals && !signals.url) {
+    throw new Error('signals.url must not be empty');
   }
 
   // Create webhook manager if configured
@@ -2191,6 +2210,37 @@ export function createMDM(config: MDMConfig): MDMInstance {
   };
 
   // ============================================
+  // Signal Tickets
+  // ============================================
+
+  // A device that is unenrolling still listens: it has to fetch the unenroll
+  // command. Blocked and unenrolled devices have nothing to hear.
+  const SIGNAL_STATUSES = new Set(['pending', 'enrolled', 'unenrolling']);
+
+  const issueSignalTicket = async (
+    deviceId: string,
+    now: Date = new Date(),
+  ): Promise<SignalTicketGrant | null> => {
+    if (!signals) return null;
+    const device = await database.findDevice(deviceId);
+    if (!device) {
+      throw new DeviceNotFoundError(deviceId);
+    }
+    if (!SIGNAL_STATUSES.has(device.status)) {
+      return null;
+    }
+    const topics = [deviceSignalTopic(signals.topicPrefix ?? 'openmdm', device.id)];
+    const exp =
+      Math.floor(now.getTime() / 1000) + (signals.ttlSeconds ?? SIGNAL_TICKET_TTL_SECONDS);
+    return {
+      url: signals.url,
+      token: signSignalTicket({ sub: device.id, topics, exp }, signals.secret),
+      topics,
+      expiresAt: new Date(exp * 1000).toISOString(),
+    };
+  };
+
+  // ============================================
   // Heartbeat Processing
   // ============================================
 
@@ -2642,6 +2692,7 @@ export function createMDM(config: MDMConfig): MDMInstance {
     processHeartbeat,
     verifyDeviceToken,
     issueDeviceToken,
+    issueSignalTicket,
     getPlugins,
     getPlugin,
     // Enterprise managers (optional)

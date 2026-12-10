@@ -964,6 +964,38 @@ export type DeviceIdentityVerification =
   | { ok: false; reason: 'no-pinned-key'; device: Device }
   | { ok: false; reason: 'signature-invalid'; device: Device };
 
+export interface SignalsConfig {
+  /**
+   * HMAC secret that signs tickets. The broker's authorizer verifies with
+   * the same secret. Must not be empty.
+   */
+  secret: string;
+  /**
+   * The URL devices connect to, e.g.
+   * `wss://<iot-endpoint>/mqtt?x-amz-customauthorizer-name=<name>`.
+   */
+  url: string;
+  /**
+   * Topic prefix (default `openmdm`). Must match the prefix the server
+   * publishes signals with (`mqttSignalAdapter`'s `topicPrefix`).
+   */
+  topicPrefix?: string;
+  /** Ticket lifetime in seconds (default 3600). */
+  ttlSeconds?: number;
+}
+
+/** What a device gets to open its signal subscription. */
+export interface SignalTicketGrant {
+  /** Where to connect. */
+  url: string;
+  /** The signed ticket, presented to the broker's authorizer. */
+  token: string;
+  /** The topics the ticket allows subscribing to. */
+  topics: string[];
+  /** When the ticket expires (ISO 8601). Fetch a new one to reconnect. */
+  expiresAt: string;
+}
+
 export interface PushConfig {
   provider: 'fcm' | 'mqtt' | 'websocket' | 'polling';
   fcmSenderId?: string;
@@ -1064,6 +1096,14 @@ export interface MDMConfig {
    * database.
    */
   push?: PushProviderConfig | PushAdapter | PushAdapter[];
+
+  /**
+   * Signal channel: devices subscribe to their own MQTT topic with a short
+   * ticket from `issueSignalTicket` (served at `GET /agent/signals/ticket`
+   * by the Hono adapter). Leave it out to keep the channel off: tickets
+   * come back null and devices rely on push and polling.
+   */
+  signals?: SignalsConfig;
 
   /** Device enrollment configuration */
   enrollment?: EnrollmentConfig;
@@ -1936,6 +1976,12 @@ export interface MDMInstance {
    * ineligible (unenrolled/blocked devices cannot renew).
    */
   issueDeviceToken(deviceId: string): Promise<{ token: string; expiresAt: Date }>;
+  /**
+   * A signal ticket for the device's own topic, or null when the signal
+   * channel is off or the device may not listen (blocked, unenrolled).
+   * Throws DeviceNotFoundError when the device does not exist.
+   */
+  issueSignalTicket(deviceId: string, now?: Date): Promise<SignalTicketGrant | null>;
 
   /** App update enforcement (observed-vs-desired reconcile). */
   updates: UpdateManager;

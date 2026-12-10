@@ -609,6 +609,27 @@ export function honoAdapter(mdm: MDMInstance, options: HonoAdapterOptions = {}):
       return agentOkResponse(c, { status: 'ok' });
     });
 
+    // Signal ticket: what the device needs to subscribe to its own signal
+    // topic. `ticket: null` means the channel is off or this device may not
+    // listen; the device keeps relying on push and polling.
+    enrollment.get('/signals/ticket', deviceAuth, async (c) => {
+      const deviceId = c.get('deviceId') as string;
+      let ticket: Awaited<ReturnType<MDMInstance['issueSignalTicket']>>;
+      try {
+        ticket = await mdm.issueSignalTicket(deviceId);
+      } catch (error) {
+        // Same narrow case as /config: the token was valid, but its device
+        // row is gone.
+        if ((error as MDMError).code === 'DEVICE_NOT_FOUND') {
+          return agentUnenroll(c, 'Device not found');
+        }
+        throw error;
+      }
+      // The ticket is a credential until it expires: keep it out of caches.
+      c.header('Cache-Control', 'no-store');
+      return agentOkResponse(c, { ticket });
+    });
+
     // Acknowledge command
     enrollment.post('/commands/:id/ack', deviceAuth, async (c) => {
       const commandId = await ownedCommandId(c);

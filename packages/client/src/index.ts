@@ -132,6 +132,19 @@ export interface PushConfig {
   pollingInterval?: number;
 }
 
+/**
+ * A ticket to subscribe to the device's own signal topic. Connect to `url`,
+ * present `token` to the broker's authorizer, subscribe to `topics`, and on a
+ * signal sync. Fetch a new ticket to reconnect once it expires.
+ */
+export interface SignalTicket {
+  url: string;
+  token: string;
+  topics: string[];
+  /** ISO 8601. */
+  expiresAt: string;
+}
+
 export interface Policy {
   id: string;
   name: string;
@@ -455,6 +468,13 @@ export interface MDMClient {
   /** Unregister push token */
   unregisterPushToken(provider: 'fcm' | 'mqtt'): Promise<void>;
 
+  /**
+   * A ticket for the device's signal topic, or null when the server's signal
+   * channel is off or this device may not listen: keep relying on push and
+   * polling, and ask again later.
+   */
+  getSignalTicket(): Promise<SignalTicket | null>;
+
   /** Report event to server */
   reportEvent(type: string, payload?: Record<string, unknown>): Promise<void>;
 
@@ -738,6 +758,15 @@ export function createMDMClient(config: MDMClientConfig): MDMClient {
         method: 'DELETE',
         body: JSON.stringify({ provider }),
       });
+    },
+
+    async getSignalTicket(): Promise<SignalTicket | null> {
+      if (!this.isEnrolled()) {
+        throw new EnrollmentRequiredError();
+      }
+
+      const response = await request<{ ticket: SignalTicket | null }>('/agent/signals/ticket');
+      return response.ticket;
     },
 
     async reportEvent(type: string, payload?: Record<string, unknown>): Promise<void> {
