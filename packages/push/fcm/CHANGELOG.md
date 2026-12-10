@@ -1,5 +1,20 @@
 # @openmdm/push-fcm
 
+## 0.4.0
+
+### Minor Changes
+
+- [#65](https://github.com/azoila/openmdm/pull/65) [`c74695c`](https://github.com/azoila/openmdm/commit/c74695c32569bc7dea282ed343c754d9eaa02de0) Thanks [@andersonkxiass](https://github.com/andersonkxiass)! - `createMDM({ push })` now takes a push adapter, or a list of them, as the docs already showed. Before, `push: fcmPushAdapter(...)` failed the type check and, at runtime, was replaced by an adapter that only logged sends, so consumers patched `mdm.push.send` themselves. A provider config is still accepted.
+
+  - New `combinePushAdapters(...adapters)`: sends through all of them and succeeds when any delivers.
+  - New optional `PushAdapter.describe(deviceId)`: what enrollment tells the device about the transport. `fcmPushAdapter` reports `{ provider: 'fcm' }`. An adapter without it makes enrollment report `polling`.
+  - When an adapter keeps no push tokens itself, they are stored in the database under the provider its `describe` reports.
+
+### Patch Changes
+
+- Updated dependencies [[`f5150fe`](https://github.com/azoila/openmdm/commit/f5150fe22ea8747528cab402ff4b644a044f473f), [`c74695c`](https://github.com/azoila/openmdm/commit/c74695c32569bc7dea282ed343c754d9eaa02de0)]:
+  - @openmdm/core@0.13.0
+
 ## 0.3.3
 
 ### Patch Changes

@@ -1,5 +1,32 @@
 # @openmdm/push-mqtt
 
+## 0.4.0
+
+### Minor Changes
+
+- [#66](https://github.com/azoila/openmdm/pull/66) [`63386da`](https://github.com/azoila/openmdm/commit/63386da6edb977bfd66135c0fd1fa45b04922aa9) Thanks [@andersonkxiass](https://github.com/andersonkxiass)! - New `mqttSignalAdapter`: a publish-only MQTT adapter. It publishes `{"type":"sync"}` to `{topicPrefix}/devices/{deviceId}/signals` (default prefix `openmdm`) and returns. It does not subscribe or wait for device acks: the command stays pending until the device fetches it over HTTP, as after an FCM push. The signal never carries command data.
+
+  - Opens its connection when a send needs it and closes it after `idleTimeoutMs` (default 0, so right after the send), which makes it usable from serverless functions. Concurrent sends and batches share one connection.
+  - A send succeeds once the broker accepts the publish (QoS 1 by default). A failed connection or publish is returned as a failed result, never thrown.
+  - Refuses device IDs that are empty or contain `/`, `+`, `#` or NUL, which could address another device's topic.
+  - `describe()` reports `provider: 'mqtt'` and the signal topic at enrollment, plus `deviceUrl` when given. It never reports `brokerUrl`.
+  - Keeps no push tokens, so it combines with `fcmPushAdapter` in `createMDM({ push: [...] })`.
+  - `pnpm --filter @openmdm/push-mqtt test:broker` runs the round trip against a live broker (`MQTT_TEST_BROKER_URL`). CI runs it against Mosquitto over MQTT and WebSocket.
+
+### Patch Changes
+
+- [#68](https://github.com/azoila/openmdm/pull/68) [`f5150fe`](https://github.com/azoila/openmdm/commit/f5150fe22ea8747528cab402ff4b644a044f473f) Thanks [@andersonkxiass](https://github.com/andersonkxiass)! - Signal tickets, so a device can subscribe to its own MQTT signal topic.
+
+  - `@openmdm/core`: new `createMDM({ signals: { secret, url, topicPrefix?, ttlSeconds? } })` and `mdm.issueSignalTicket(deviceId)`. It returns `{ url, token, topics, expiresAt }` for the device's own topic (`{prefix}/devices/{deviceId}/signals`), or `null` when signals are off or the device is blocked or unenrolled. Unenrolling devices still get a ticket so they can fetch the unenroll command. An empty `secret` or `url` fails at startup. Also exports `signSignalTicket`, `verifySignalTicket` (depends only on `node:crypto`, for authorizers), `deviceSignalTopic` and `isTopicSafeId`. Ticket format: `base64url(JSON {sub, topics, exp}).base64url(HMAC-SHA256)`.
+  - `@openmdm/hono`: `GET /agent/signals/ticket`, behind device-token auth. Answers `{ ticket }` with `Cache-Control: no-store`, and `unenroll` when the device row is gone.
+  - `@openmdm/client`: `getSignalTicket()`.
+  - `@openmdm/push-mqtt`: `signalTopic` is now core's `deviceSignalTopic`, so the publish topic and the ticket topic come from one function.
+
+  New docs recipe: MQTT Signals.
+
+- Updated dependencies [[`f5150fe`](https://github.com/azoila/openmdm/commit/f5150fe22ea8747528cab402ff4b644a044f473f), [`c74695c`](https://github.com/azoila/openmdm/commit/c74695c32569bc7dea282ed343c754d9eaa02de0)]:
+  - @openmdm/core@0.13.0
+
 ## 0.3.3
 
 ### Patch Changes
