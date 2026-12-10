@@ -1,5 +1,24 @@
 # @openmdm/core
 
+## 0.13.0
+
+### Minor Changes
+
+- [#68](https://github.com/azoila/openmdm/pull/68) [`f5150fe`](https://github.com/azoila/openmdm/commit/f5150fe22ea8747528cab402ff4b644a044f473f) Thanks [@andersonkxiass](https://github.com/andersonkxiass)! - Signal tickets, so a device can subscribe to its own MQTT signal topic.
+
+  - `@openmdm/core`: new `createMDM({ signals: { secret, url, topicPrefix?, ttlSeconds? } })` and `mdm.issueSignalTicket(deviceId)`. It returns `{ url, token, topics, expiresAt }` for the device's own topic (`{prefix}/devices/{deviceId}/signals`), or `null` when signals are off or the device is blocked or unenrolled. Unenrolling devices still get a ticket so they can fetch the unenroll command. An empty `secret` or `url` fails at startup. Also exports `signSignalTicket`, `verifySignalTicket` (depends only on `node:crypto`, for authorizers), `deviceSignalTopic` and `isTopicSafeId`. Ticket format: `base64url(JSON {sub, topics, exp}).base64url(HMAC-SHA256)`.
+  - `@openmdm/hono`: `GET /agent/signals/ticket`, behind device-token auth. Answers `{ ticket }` with `Cache-Control: no-store`, and `unenroll` when the device row is gone.
+  - `@openmdm/client`: `getSignalTicket()`.
+  - `@openmdm/push-mqtt`: `signalTopic` is now core's `deviceSignalTopic`, so the publish topic and the ticket topic come from one function.
+
+  New docs recipe: MQTT Signals.
+
+- [#65](https://github.com/azoila/openmdm/pull/65) [`c74695c`](https://github.com/azoila/openmdm/commit/c74695c32569bc7dea282ed343c754d9eaa02de0) Thanks [@andersonkxiass](https://github.com/andersonkxiass)! - `createMDM({ push })` now takes a push adapter, or a list of them, as the docs already showed. Before, `push: fcmPushAdapter(...)` failed the type check and, at runtime, was replaced by an adapter that only logged sends, so consumers patched `mdm.push.send` themselves. A provider config is still accepted.
+
+  - New `combinePushAdapters(...adapters)`: sends through all of them and succeeds when any delivers.
+  - New optional `PushAdapter.describe(deviceId)`: what enrollment tells the device about the transport. `fcmPushAdapter` reports `{ provider: 'fcm' }`. An adapter without it makes enrollment report `polling`.
+  - When an adapter keeps no push tokens itself, they are stored in the database under the provider its `describe` reports.
+
 ## 0.12.0
 
 ### Minor Changes

@@ -1,6 +1,6 @@
 {
   "name": "@openmdm/push-aws-iot",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "AWS IoT Core signals for OpenMDM: an HTTPS publisher and the custom authorizer for device signal tickets",
   "author": "OpenMDM Contributors",
   "type": "module",

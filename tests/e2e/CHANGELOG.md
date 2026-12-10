@@ -1,5 +1,13 @@
 # @openmdm/tests-e2e
 
+## 0.0.9
+
+### Patch Changes
+
+- Updated dependencies [[`f5150fe`](https://github.com/azoila/openmdm/commit/f5150fe22ea8747528cab402ff4b644a044f473f), [`c74695c`](https://github.com/azoila/openmdm/commit/c74695c32569bc7dea282ed343c754d9eaa02de0)]:
+  - @openmdm/core@0.13.0
+  - @openmdm/drizzle-adapter@0.7.1
+
 ## 0.0.8
 
 ### Patch Changes

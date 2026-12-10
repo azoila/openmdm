@@ -1,6 +1,6 @@
 {
   "name": "@openmdm/drizzle-adapter",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Drizzle ORM adapter for OpenMDM (PostgreSQL)",
   "author": "OpenMDM Contributors",
   "type": "module",
