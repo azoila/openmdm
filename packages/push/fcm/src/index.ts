@@ -23,6 +23,7 @@ import type {
   Logger,
   PushAdapter,
   PushBatchResult,
+  PushConfig,
   PushMessage,
   PushResult,
 } from '@openmdm/core';
@@ -456,6 +457,10 @@ export function fcmPushAdapter(options: FCMAdapterOptions): PushAdapter {
 
       await messaging.unsubscribeFromTopic(token, topic);
       log.debug({ deviceId, topic }, 'Unsubscribed device from topic');
+    },
+
+    describe(): PushConfig {
+      return { provider: 'fcm' };
     },
   };
 }
