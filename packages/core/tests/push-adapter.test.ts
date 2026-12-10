@@ -174,6 +174,69 @@ describe('createMDM({ push: adapter })', () => {
     expect(upsert).not.toHaveBeenCalled();
   });
 
+  // A signal adapter: describes MQTT, keeps no tokens, and says so with no-ops.
+  const signalAdapter = () => ({
+    ...recordingAdapter(),
+    registerToken: vi.fn(async () => {}),
+    unregisterToken: vi.fn(async () => {}),
+    describe: () => ({ provider: 'mqtt' as const }),
+  });
+
+  it('stores the token for a list too, under the provider of the adapter enrollment describes', async () => {
+    // The documented FCM + MQTT signals setup: FCM keeps no tokens of its own.
+    const fcm = { ...recordingAdapter(), describe: () => ({ provider: 'fcm' as const }) };
+    const signals = signalAdapter();
+    const { mdm, database } = await buildWith([fcm, signals]);
+    const upsert = vi.spyOn(database, 'upsertPushToken');
+    const remove = vi.spyOn(database, 'deletePushToken');
+
+    await mdm.push.registerToken?.('d-1', 'token-1');
+    await mdm.push.unregisterToken?.('d-1');
+
+    expect(upsert).toHaveBeenCalledOnce();
+    expect(upsert).toHaveBeenCalledWith({ deviceId: 'd-1', provider: 'fcm', token: 'token-1' });
+    expect(remove).toHaveBeenCalledOnce();
+    expect(remove).toHaveBeenCalledWith('d-1', 'fcm');
+    expect(signals.registerToken).toHaveBeenCalledWith('d-1', 'token-1');
+  });
+
+  it('in a list, the describing adapter that keeps its own tokens keeps them', async () => {
+    const fcm = {
+      ...recordingAdapter(),
+      registerToken: vi.fn(async () => {}),
+      unregisterToken: vi.fn(async () => {}),
+      describe: () => ({ provider: 'fcm' as const }),
+    };
+    const { mdm, database } = await buildWith([fcm, signalAdapter()]);
+    const upsert = vi.spyOn(database, 'upsertPushToken');
+
+    await mdm.push.registerToken?.('d-1', 'token-1');
+
+    expect(fcm.registerToken).toHaveBeenCalledWith('d-1', 'token-1');
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it('in a list, only the first describing adapter stores the token', async () => {
+    const first = { ...recordingAdapter(), describe: () => ({ provider: 'fcm' as const }) };
+    const second = { ...recordingAdapter(), describe: () => ({ provider: 'mqtt' as const }) };
+    const { mdm, database } = await buildWith([recordingAdapter(), first, second]);
+    const upsert = vi.spyOn(database, 'upsertPushToken');
+
+    await mdm.push.registerToken?.('d-1', 'token-1');
+
+    expect(upsert).toHaveBeenCalledOnce();
+    expect(upsert).toHaveBeenCalledWith({ deviceId: 'd-1', provider: 'fcm', token: 'token-1' });
+  });
+
+  it('in a list without a describing adapter, keeps no token (the device was told to poll)', async () => {
+    const { mdm, database } = await buildWith([recordingAdapter(), recordingAdapter()]);
+    const upsert = vi.spyOn(database, 'upsertPushToken');
+
+    await mdm.push.registerToken?.('d-1', 'token-1');
+
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
   it('passes topic and lifecycle calls through, and omits what the adapter lacks', async () => {
     const adapter = {
       ...recordingAdapter(),
