@@ -22,6 +22,8 @@
     "build": "tsup",
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:broker": "vitest run --config vitest.broker.config.ts",
     "clean": "rm -rf dist",
     "lint": "biome check .",
     "lint:fix": "biome check --write ."
@@ -33,7 +35,8 @@
   "devDependencies": {
     "@types/node": "^20.0.0",
     "tsup": "^8.0.0",
-    "typescript": "^5.5.0"
+    "typescript": "^5.5.0",
+    "vitest": "^2.0.0"
   },
   "peerDependencies": {
     "mqtt": ">=5.0.0"

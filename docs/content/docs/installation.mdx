@@ -32,6 +32,8 @@ If you're using MQTT instead of FCM:
 pnpm add @openmdm/push-mqtt
 ```
 
+`@openmdm/push-mqtt` has two adapters. `mqttPushAdapter` keeps a connection open, publishes each command to the device, and waits for the device to ack it. `mqttSignalAdapter` only publishes `{"type":"sync"}` to `{prefix}/devices/{deviceId}/signals` and returns. The device then fetches its pending commands over HTTP, as it does after an FCM push. It opens its connection when a send needs it and closes it when idle, so it also works from serverless functions.
+
 If you want APK hosting via presigned URLs:
 
 ```bash
@@ -92,7 +94,7 @@ export const mdm = createMDM({
   }),
 
   // One adapter, or a list that is sent through together, e.g.
-  // [fcmPushAdapter(...), mqttPushAdapter(...)]: a send succeeds when any
+  // [fcmPushAdapter(...), mqttSignalAdapter(...)]: a send succeeds when any
   // of them delivers.
   push: fcmPushAdapter({
     credentialPath: './firebase-service-account.json',

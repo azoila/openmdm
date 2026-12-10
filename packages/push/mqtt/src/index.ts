@@ -695,3 +695,10 @@ export function mqttExtendedAdapter(options: MQTTAdapterOptions): MQTTExtendedAd
     disconnect,
   };
 }
+
+export {
+  type MQTTSignalAdapterOptions,
+  mqttSignalAdapter,
+  SIGNAL_PAYLOAD,
+  signalTopic,
+} from './signals';
