@@ -135,3 +135,45 @@ jobs:
         env:
           DATABASE_URL: postgres://openmdm:openmdm@localhost:54329/openmdm_test
         run: pnpm test:e2e
+
+  mqtt-broker:
+    name: MQTT broker round trip
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # push-mqtt imports @openmdm/core, which resolves through its dist/.
+      - name: Build core
+        run: pnpm --filter @openmdm/core build
+
+      # A service container cannot take the config file, so start it here.
+      - name: Start Mosquitto
+        run: |
+          docker run -d --name mosquitto -p 1883:1883 -p 9001:9001 \
+            -v "$PWD/packages/push/mqtt/tests/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" \
+            eclipse-mosquitto:2
+          for i in $(seq 1 30); do nc -z localhost 1883 && nc -z localhost 9001 && exit 0; sleep 1; done
+          docker logs mosquitto; exit 1
+
+      - name: Round trip over MQTT
+        env:
+          MQTT_TEST_BROKER_URL: mqtt://localhost:1883
+        run: pnpm --filter @openmdm/push-mqtt test:broker
+
+      - name: Round trip over WebSocket
+        env:
+          MQTT_TEST_BROKER_URL: ws://localhost:9001
+        run: pnpm --filter @openmdm/push-mqtt test:broker
