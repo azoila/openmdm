@@ -47,6 +47,52 @@ export const mdm = createMDM({
 
 With a list of adapters, a send succeeds when any adapter delivers. FCM still matters if devices rely on it for anything the signal channel can't do, such as reaching a device whose MQTT connection is down.
 
+## AWS IoT Core
+
+`@openmdm/push-aws-iot` has both AWS pieces. It publishes over IoT's HTTPS data plane, so there is no broker connection to hold and it runs on Lambda. It also has the custom authorizer that checks tickets.
+
+```typescript
+import { createMDM } from '@openmdm/core';
+import { awsIotSignalAdapter, awsIotSignalUrl } from '@openmdm/push-aws-iot';
+
+// aws iot describe-endpoint --endpoint-type iot:Data-ATS
+const endpoint = process.env.IOT_ENDPOINT!;
+
+export const mdm = createMDM({
+  database,
+  push: awsIotSignalAdapter({ endpoint, topicPrefix: 'acme/production' }),
+  signals: {
+    secret: process.env.SIGNAL_TICKET_SECRET!,
+    url: awsIotSignalUrl({ endpoint, authorizerName: 'openmdm-signals' }),
+    topicPrefix: 'acme/production',
+  },
+  enrollment: { deviceSecret: process.env.DEVICE_SECRET! },
+});
+```
+
+- **Publisher:** install `@aws-sdk/client-iot-data-plane` beside it. The server's role needs `iot:Publish` on `arn:aws:iot:<region>:<account>:topic/<prefix>/devices/*/signals`. A publish that fails or takes longer than 1.5 s is logged and reported as a failed send. The command stays pending either way.
+- **Topic prefix:** use one per stage, because an account has one IoT endpoint per region.
+
+The authorizer is its own Lambda function:
+
+```typescript
+// authorizer.ts
+import { createSignalAuthorizer } from '@openmdm/push-aws-iot/authorizer';
+
+export const handler = createSignalAuthorizer({
+  secret: process.env.SIGNAL_TICKET_SECRET ?? '',
+});
+```
+
+To set it up:
+
+1. **Create the authorizer.** Create an IoT authorizer for that function with signing disabled (`--signing-disabled`): the ticket is the credential. Name it as in `awsIotSignalUrl`.
+2. **Let IoT call the function.** `aws lambda add-permission --principal iot.amazonaws.com --action lambda:InvokeFunction --source-arn <authorizer ARN>`. Without it every connection is refused.
+3. **Check what it grants.** A valid ticket gets `iot:Connect` and, for exactly the ticket's topics, `iot:Subscribe` and `iot:Receive`. It never gets publish or a wildcard. The connection closes when the ticket expires (at least 5 minutes, IoT's floor), and IoT runs the check again every 5 minutes.
+4. **Check what it refuses.** A missing, expired or wrongly signed ticket is refused (`isAuthenticated: false`), and so is one whose policy would pass IoT's 2048-character limit. The reason is logged; the ticket never is.
+
+The function needs no database and no VPC. It imports no AWS SDK.
+
 ## Ticket format
 
 ```
@@ -84,3 +130,12 @@ MQTT_TEST_BROKER_URL=ws://localhost:9001 pnpm --filter @openmdm/push-mqtt test:b
 ```
 
 That broker is anonymous and checks no tickets. It tests delivery, not authorization.
+
+`@openmdm/push-aws-iot` has a suite for the [AWS emulator](https://github.com/aws/aws-emulator): the real SDK publishes over HTTPS and a plain MQTT client on the emulator's broker hears it. With the emulator running, and its credentials and CA in the environment (`AWS_SHARED_CREDENTIALS_FILE`, `AWS_CONFIG_FILE`, `NODE_EXTRA_CA_CERTS`):
+
+```bash
+AWS_EMULATOR_IOT_ENDPOINT=127.0.0.1:9297 AWS_EMULATOR_MQTT_URL=mqtt://127.0.0.1:9298 \
+  pnpm --filter @openmdm/push-aws-iot test:emulator
+```
+
+The emulator's broker does not run custom authorizers on connect. You can check the authorizer's answers with `aws iot test-invoke-authorizer`, but the WebSocket handshake with a ticket can only be tested on real IoT.

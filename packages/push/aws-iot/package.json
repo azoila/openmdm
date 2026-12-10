@@ -1,0 +1,74 @@
+{
+  "name": "@openmdm/push-aws-iot",
+  "version": "0.0.0",
+  "description": "AWS IoT Core signals for OpenMDM: an HTTPS publisher and the custom authorizer for device signal tickets",
+  "author": "OpenMDM Contributors",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./authorizer": {
+      "types": "./dist/authorizer.d.ts",
+      "import": "./dist/authorizer.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:emulator": "vitest run --config vitest.emulator.config.ts",
+    "clean": "rm -rf dist",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write ."
+  },
+  "dependencies": {
+    "@openmdm/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@aws-sdk/client-iot-data-plane": ">=3.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@aws-sdk/client-iot-data-plane": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@aws-sdk/client-iot-data-plane": "^3.700.0",
+    "@types/node": "^20.0.0",
+    "mqtt": "^5.15.2",
+    "tsup": "^8.0.0",
+    "typescript": "^5.5.0",
+    "vitest": "^2.0.0"
+  },
+  "keywords": [
+    "openmdm",
+    "aws",
+    "iot",
+    "mqtt",
+    "push"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/azoila/openmdm.git",
+    "directory": "packages/push/aws-iot"
+  },
+  "homepage": "https://openmdm.dev",
+  "bugs": {
+    "url": "https://github.com/azoila/openmdm/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
