@@ -43,7 +43,7 @@ import type {
   PushMessage,
   PushResult,
 } from '@openmdm/core';
-import { createConsoleLogger } from '@openmdm/core';
+import { createConsoleLogger, deviceSignalTopic, isTopicSafeId } from '@openmdm/core';
 import * as mqtt from 'mqtt';
 
 export interface MQTTSignalAdapterOptions {
@@ -106,16 +106,12 @@ export interface MQTTSignalAdapterOptions {
 export const SIGNAL_PAYLOAD = '{"type":"sync"}';
 
 /**
- * The topic a device's signals are published to. Throws for an ID that is
- * empty or holds a character MQTT gives meaning to in a topic (`/`, `+`, `#`)
- * or forbids (NUL): such an ID could address another device's topic.
+ * The topic a device's signals are published to:
+ * `{topicPrefix}/devices/{deviceId}/signals`, the same topic a signal ticket
+ * from core's `issueSignalTicket` grants. Throws for an ID that is empty or
+ * holds `/`, `+`, `#` or NUL: such an ID could address another device's topic.
  */
-export function signalTopic(topicPrefix: string, deviceId: string): string {
-  if (!isTopicSafe(deviceId)) {
-    throw new Error(`Device ID cannot be used in an MQTT topic: ${JSON.stringify(deviceId)}`);
-  }
-  return `${topicPrefix}/devices/${deviceId}/signals`;
-}
+export const signalTopic = deviceSignalTopic;
 
 /**
  * A non-empty reason for a failure. A refused connection to a host with
@@ -132,10 +128,6 @@ function describeError(error: unknown): string {
     return error.message || (typeof code === 'string' ? code : '') || error.name;
   }
   return String(error) || 'unknown error';
-}
-
-function isTopicSafe(deviceId: string): boolean {
-  return deviceId.length > 0 && !/[/+#]/.test(deviceId) && !deviceId.includes('\u0000');
 }
 
 export function mqttSignalAdapter(options: MQTTSignalAdapterOptions): PushAdapter {
@@ -235,7 +227,7 @@ export function mqttSignalAdapter(options: MQTTSignalAdapterOptions): PushAdapte
   /** Publish to each device over one connection; a failed connect fails them all. */
   const signal = async (deviceIds: string[]): Promise<PushResult[]> => {
     const results: PushResult[] = deviceIds.map((deviceId) =>
-      isTopicSafe(deviceId)
+      isTopicSafeId(deviceId)
         ? { success: true }
         : { success: false, error: 'Device ID cannot be used in an MQTT topic' },
     );
