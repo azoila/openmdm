@@ -258,11 +258,9 @@ function buildMDM(commandsConfig?: Record<string, unknown>) {
     logger: createSilentLogger(),
     enrollment: { deviceSecret: 'durability-secret', autoEnroll: true },
     commands: commandsConfig,
+    // The flaky adapter lets tests drive delivery failures.
+    push,
   }) as MDMInstance;
-
-  // createMDM builds its own push adapter from config; swap in the flaky one
-  // so tests can drive delivery failures.
-  (mdm as any).push.send = push.send;
 
   return { mdm, db, push };
 }

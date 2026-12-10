@@ -39,6 +39,7 @@ import {
 } from './device-identity';
 import { createConsoleLogger, createSilentLogger } from './logger';
 import { createMemoryPluginStorageAdapter, createPluginStorageAdapter } from './plugin-storage';
+import { combinePushAdapters } from './push';
 import { createMessageQueueManager } from './queue';
 import { createScheduleManager } from './schedule';
 import { createTenantManager } from './tenant';
@@ -98,6 +99,7 @@ import type {
   PushAdapter,
   PushBatchResult,
   PushMessage,
+  PushProviderConfig,
   PushResult,
   ScheduleManager,
   ScopedMDM,
@@ -146,6 +148,7 @@ export {
   createPluginStorageAdapter,
   parsePluginKey,
 } from './plugin-storage';
+export { combinePushAdapters } from './push';
 export { createMessageQueueManager } from './queue';
 export { createScheduleManager } from './schedule';
 export * from './schema';
@@ -184,10 +187,19 @@ export function createMDM(config: MDMConfig): MDMInstance {
   // Event handlers registry
   const eventHandlers = new Map<EventType, Set<EventHandler<EventType>>>();
 
-  // Create push adapter
-  const pushAdapter: PushAdapter = push
-    ? createPushAdapter(push, database, logger)
-    : createStubPushAdapter(logger);
+  // Push: the adapter(s) given, or a logging one built from a provider config.
+  let pushProvider: PushProviderConfig | undefined;
+  let pushAdapter: PushAdapter;
+  if (!push) {
+    pushAdapter = createStubPushAdapter(logger);
+  } else if (Array.isArray(push)) {
+    pushAdapter = withTokenFallback(combinePushAdapters(...push), database);
+  } else if (isPushAdapter(push)) {
+    pushAdapter = withTokenFallback(push, database);
+  } else {
+    pushProvider = push;
+    pushAdapter = createPushAdapter(push, database, logger);
+  }
 
   // Create webhook manager if configured
   const webhookManager: WebhookManager | undefined = webhooksConfig
@@ -2158,15 +2170,21 @@ export function createMDM(config: MDMConfig): MDMInstance {
       policyId: policy?.id,
       policy: policy || undefined,
       serverUrl: config.serverUrl || '',
-      pushConfig: {
-        provider: push?.provider || 'polling',
-        fcmSenderId: (push?.fcmCredentials as any)?.project_id,
-        mqttUrl: push?.mqttUrl,
-        mqttTopic: push?.mqttTopicPrefix
-          ? `${push.mqttTopicPrefix}/${device.id}`
-          : `openmdm/devices/${device.id}`,
-        pollingInterval: push?.pollingInterval || 60,
-      },
+      pushConfig: pushProvider
+        ? {
+            provider: pushProvider.provider,
+            fcmSenderId: (pushProvider.fcmCredentials as any)?.project_id,
+            mqttUrl: pushProvider.mqttUrl,
+            mqttTopic: pushProvider.mqttTopicPrefix
+              ? `${pushProvider.mqttTopicPrefix}/${device.id}`
+              : `openmdm/devices/${device.id}`,
+            pollingInterval: pushProvider.pollingInterval || 60,
+          }
+        : (pushAdapter.describe?.(device.id) ?? {
+            provider: 'polling',
+            mqttTopic: `openmdm/devices/${device.id}`,
+            pollingInterval: 60,
+          }),
       token,
       tokenExpiresAt: new Date(Date.now() + tokenExpiration * 1000),
     };
@@ -2660,8 +2678,46 @@ export function createMDM(config: MDMConfig): MDMInstance {
 // Push Adapter Factory
 // ============================================
 
+/** An adapter, as opposed to a provider config. */
+function isPushAdapter(push: PushProviderConfig | PushAdapter): push is PushAdapter {
+  return typeof (push as PushAdapter).send === 'function';
+}
+
+/**
+ * The given adapter, keeping push tokens in the database when it stores none
+ * itself. The returned object is the one the instance exposes as `mdm.push`.
+ */
+function withTokenFallback(adapter: PushAdapter, database: MDMConfig['database']): PushAdapter {
+  const { registerToken, unregisterToken, subscribe, unsubscribe, disconnect, describe } = adapter;
+  // The provider tokens are filed under is the one enrollment reports for the
+  // device; a device told to poll has no token worth keeping.
+  const providerFor = (deviceId: string) => describe?.call(adapter, deviceId).provider ?? 'polling';
+  return {
+    send: (deviceId, message) => adapter.send(deviceId, message),
+    sendBatch: (deviceIds, message) => adapter.sendBatch(deviceIds, message),
+    registerToken: registerToken
+      ? registerToken.bind(adapter)
+      : async (deviceId, token) => {
+          const provider = providerFor(deviceId);
+          if (provider === 'polling') return;
+          await database.upsertPushToken({ deviceId, provider, token });
+        },
+    unregisterToken: unregisterToken
+      ? unregisterToken.bind(adapter)
+      : async (deviceId) => {
+          const provider = providerFor(deviceId);
+          if (provider === 'polling') return;
+          await database.deletePushToken(deviceId, provider);
+        },
+    ...(subscribe && { subscribe: subscribe.bind(adapter) }),
+    ...(unsubscribe && { unsubscribe: unsubscribe.bind(adapter) }),
+    ...(disconnect && { disconnect: disconnect.bind(adapter) }),
+    ...(describe && { describe: describe.bind(adapter) }),
+  };
+}
+
 function createPushAdapter(
-  config: MDMConfig['push'],
+  config: PushProviderConfig | undefined,
   database: MDMConfig['database'],
   logger: Logger,
 ): PushAdapter {

@@ -91,6 +91,9 @@ export const mdm = createMDM({
     },
   }),
 
+  // One adapter, or a list that is sent through together, e.g.
+  // [fcmPushAdapter(...), mqttPushAdapter(...)]: a send succeeds when any
+  // of them delivers.
   push: fcmPushAdapter({
     credentialPath: './firebase-service-account.json',
     // Data-only messages keep the agent in control of how the

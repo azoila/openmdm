@@ -1056,8 +1056,14 @@ export interface MDMConfig {
   /** Authentication/authorization configuration */
   auth?: AuthConfig;
 
-  /** Push notification provider configuration */
-  push?: PushProviderConfig;
+  /**
+   * How devices are woken: a push adapter (for example `fcmPushAdapter(...)`
+   * from `@openmdm/push-fcm`), a list of adapters that are all sent through
+   * (see `combinePushAdapters`), or a provider config. A config builds no
+   * real transport: sends are only logged and tokens are kept in the
+   * database.
+   */
+  push?: PushProviderConfig | PushAdapter | PushAdapter[];
 
   /** Device enrollment configuration */
   enrollment?: EnrollmentConfig;
@@ -1744,6 +1750,11 @@ export interface PushAdapter {
    * without this. Call it on process shutdown.
    */
   disconnect?(): Promise<void>;
+  /**
+   * What enrollment tells the device about this transport. Without it,
+   * enrollment reports `polling`.
+   */
+  describe?(deviceId: string): PushConfig;
 }
 
 export interface PushMessage {
