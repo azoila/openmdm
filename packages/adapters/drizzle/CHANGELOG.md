@@ -1,5 +1,12 @@
 # @openmdm/drizzle-adapter
 
+## 0.7.2
+
+### Patch Changes
+
+- Updated dependencies [[`25991bf`](https://github.com/azoila/openmdm/commit/25991bf33ec217ea98393172969eb27c6117ece7)]:
+  - @openmdm/core@0.13.1
+
 ## 0.7.1
 
 ### Patch Changes
