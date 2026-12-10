@@ -12,7 +12,8 @@ import type { PushAdapter, PushBatchResult, PushMessage, PushResult } from './ty
  *
  * Token, topic and lifecycle calls go to every adapter that implements them.
  * What enrollment tells the device comes from the first adapter with a
- * `describe`.
+ * `describe`. Given as a list to `createMDM`, that adapter also stores the
+ * device's push token in the database when it keeps none itself.
  */
 export function combinePushAdapters(...adapters: PushAdapter[]): PushAdapter {
   const [first, ...rest] = adapters;

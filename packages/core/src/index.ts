@@ -203,7 +203,16 @@ export function createMDM(config: MDMConfig): MDMInstance {
   if (!push) {
     pushAdapter = createStubPushAdapter(logger);
   } else if (Array.isArray(push)) {
-    pushAdapter = withTokenFallback(combinePushAdapters(...push), database);
+    // A device registers one token: the one for the transport enrollment
+    // described, i.e. the first adapter with a `describe`. That adapter gets
+    // the database fallback a lone adapter gets. The combined adapter always
+    // forwards registerToken, so wrapping it instead would store nothing.
+    const owner = push.findIndex((adapter) => adapter.describe);
+    pushAdapter = combinePushAdapters(
+      ...push.map((adapter, index) =>
+        index === owner ? withTokenFallback(adapter, database) : adapter,
+      ),
+    );
   } else if (isPushAdapter(push)) {
     pushAdapter = withTokenFallback(push, database);
   } else {
