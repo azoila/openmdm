@@ -117,6 +117,23 @@ export function signalTopic(topicPrefix: string, deviceId: string): string {
   return `${topicPrefix}/devices/${deviceId}/signals`;
 }
 
+/**
+ * A non-empty reason for a failure. A refused connection to a host with
+ * several addresses (`localhost` → ::1 and 127.0.0.1) arrives as an
+ * AggregateError whose own message is empty; its reasons are inside.
+ */
+function describeError(error: unknown): string {
+  if (error instanceof AggregateError && error.errors.length > 0) {
+    const reasons = error.errors.map(describeError).filter(Boolean);
+    if (reasons.length > 0) return [...new Set(reasons)].join('; ');
+  }
+  if (error instanceof Error) {
+    const code = (error as { code?: unknown }).code;
+    return error.message || (typeof code === 'string' ? code : '') || error.name;
+  }
+  return String(error) || 'unknown error';
+}
+
 function isTopicSafe(deviceId: string): boolean {
   return deviceId.length > 0 && !/[/+#]/.test(deviceId) && !deviceId.includes('\u0000');
 }
@@ -209,7 +226,7 @@ export function mqttSignalAdapter(options: MQTTSignalAdapterOptions): PushAdapte
         ...(packet?.messageId !== undefined && { messageId: String(packet.messageId) }),
       };
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = describeError(error);
       log.warn({ deviceId, err: message }, 'MQTT signal publish failed');
       return { success: false, error: message };
     }
@@ -231,7 +248,7 @@ export function mqttSignalAdapter(options: MQTTSignalAdapterOptions): PushAdapte
     try {
       target = await acquire();
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = describeError(error);
       log.warn({ err: message, devices: sendable.length }, 'MQTT signal connection failed');
       for (const { index } of sendable) results[index] = { success: false, error: message };
       return results;

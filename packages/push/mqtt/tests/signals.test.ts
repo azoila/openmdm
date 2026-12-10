@@ -177,6 +177,28 @@ describe('mqttSignalAdapter', () => {
     expect(batch).toMatchObject({ successCount: 0, failureCount: 2 });
   });
 
+  it('gives a reason when the connection fails with an empty-message AggregateError', async () => {
+    const { connectAsync } = await import('mqtt');
+    const refused = (address: string) =>
+      Object.assign(new Error(`connect ECONNREFUSED ${address}`), { code: 'ECONNREFUSED' });
+    vi.mocked(connectAsync).mockRejectedValueOnce(
+      new AggregateError([refused('::1:1'), refused('127.0.0.1:1')], ''),
+    );
+    vi.mocked(connectAsync).mockRejectedValueOnce(
+      Object.assign(new Error(''), { code: 'ETIMEDOUT' }),
+    );
+    const adapter = mqttSignalAdapter({ brokerUrl: 'mqtt://localhost:1', logger });
+
+    const refusedResult = await adapter.send('d-1', sync);
+    const timedOut = await adapter.send('d-1', sync);
+
+    expect(refusedResult).toEqual({
+      success: false,
+      error: 'connect ECONNREFUSED ::1:1; connect ECONNREFUSED 127.0.0.1:1',
+    });
+    expect(timedOut).toEqual({ success: false, error: 'ETIMEDOUT' });
+  });
+
   it('reports a refused publish as a failed send and still closes the connection', async () => {
     const adapter = mqttSignalAdapter({ brokerUrl: 'mqtt://broker.test', logger });
     const { connectAsync } = await import('mqtt');
