@@ -1,6 +1,6 @@
 {
   "name": "@openmdm/example-basic-server",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "private": true,
   "description": "Example: embedding OpenMDM in a Hono server",
   "type": "module",

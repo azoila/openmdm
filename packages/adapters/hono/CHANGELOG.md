@@ -1,5 +1,12 @@
 # @openmdm/hono
 
+## 1.3.2
+
+### Patch Changes
+
+- Updated dependencies [[`ad4df9d`](https://github.com/azoila/openmdm/commit/ad4df9df7cec3d27bbea0b53b872643de280eb88)]:
+  - @openmdm/core@0.14.0
+
 ## 1.3.1
 
 ### Patch Changes
