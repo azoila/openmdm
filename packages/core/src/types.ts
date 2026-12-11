@@ -992,6 +992,11 @@ export interface SignalTicketGrant {
   token: string;
   /** The topics the ticket allows subscribing to. */
   topics: string[];
+  /**
+   * The MQTT client ID to connect with. Stable per device: a reconnect
+   * replaces the device's previous session at the broker.
+   */
+  clientId: string;
   /** When the ticket expires (ISO 8601). Fetch a new one to reconnect. */
   expiresAt: string;
 }

@@ -30,7 +30,8 @@
     "test:emulator": "vitest run --config vitest.emulator.config.ts",
     "clean": "rm -rf dist",
     "lint": "biome check .",
-    "lint:fix": "biome check --write ."
+    "lint:fix": "biome check --write .",
+    "test:oracles": "oracle-gaps --package . --config vitest.oracle.config.ts --source src/authorizer.ts --seed 20261211"
   },
   "dependencies": {
     "@openmdm/core": "workspace:*"
@@ -45,11 +46,14 @@
   },
   "devDependencies": {
     "@aws-sdk/client-iot-data-plane": "^3.700.0",
+    "@tanstack/oracles": "0.0.6",
     "@types/node": "^20.0.0",
+    "fast-check": "^4",
     "mqtt": "^5.15.2",
     "tsup": "^8.0.0",
     "typescript": "^5.5.0",
-    "vitest": "^2.0.0"
+    "vite": "^7",
+    "vitest": "^4.1.12"
   },
   "keywords": [
     "openmdm",

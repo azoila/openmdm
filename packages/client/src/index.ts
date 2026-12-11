@@ -141,6 +141,8 @@ export interface SignalTicket {
   url: string;
   token: string;
   topics: string[];
+  /** The MQTT client ID to connect with (servers before core 0.14 omit it). */
+  clientId?: string;
   /** ISO 8601. */
   expiresAt: string;
 }

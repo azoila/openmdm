@@ -11,7 +11,7 @@ This recipe adds an MQTT signal channel beside FCM, or in place of it. The serve
 
 1. The server publishes `{"type":"sync"}` to `{prefix}/devices/{deviceId}/signals` whenever it would push to the device (`mqttSignalAdapter`).
 2. The device asks `GET /agent/signals/ticket` for a ticket, using its device token. The ticket is signed and names exactly one topic, its own, and it expires (one hour by default).
-3. The device connects to the broker with the ticket, subscribes to that topic, and syncs on every signal. When the connection drops or the ticket expires, it gets a new ticket.
+3. The device connects to the broker with the ticket and the grant's `clientId`, subscribes to that topic, and syncs on every signal. When the connection drops or the ticket expires, it gets a new ticket.
 4. The broker's authorizer checks only the ticket's signature and expiry, then allows subscribe on the topics it names. It needs no database. Devices are never allowed to publish.
 
 When the channel is off, the ticket route answers `ticket: null` and devices keep relying on push and polling.
@@ -88,18 +88,20 @@ To set it up:
 
 1. **Create the authorizer.** Create an IoT authorizer for that function with signing disabled (`--signing-disabled`): the ticket is the credential. Name it as in `awsIotSignalUrl`.
 2. **Let IoT call the function.** `aws lambda add-permission --principal iot.amazonaws.com --action lambda:InvokeFunction --source-arn <authorizer ARN>`. Without it every connection is refused.
-3. **Check what it grants.** A valid ticket gets `iot:Connect` and, for exactly the ticket's topics, `iot:Subscribe` and `iot:Receive`. It never gets publish or a wildcard. The connection closes when the ticket expires (at least 5 minutes, IoT's floor), and IoT runs the check again every 5 minutes.
-4. **Check what it refuses.** A missing, expired or wrongly signed ticket is refused (`isAuthenticated: false`), and so is one whose policy would pass IoT's 2048-character limit. The reason is logged; the ticket never is.
+3. **Check what it grants.** A valid ticket gets `iot:Connect` under the ticket's client ID only and, for exactly the ticket's topics, `iot:Subscribe` and `iot:Receive`. It never gets publish or a wildcard. The connection closes when the ticket expires (at least 5 minutes, IoT's floor), and IoT runs the check again every 5 minutes.
+4. **Check what it refuses.** A missing, expired or wrongly signed ticket is refused (`isAuthenticated: false`), and so is a connection whose client ID differs from the ticket's, and one whose policy would pass IoT's 2048-character limit. The reason is logged; the ticket never is.
 
 The function needs no database and no VPC. It imports no AWS SDK.
 
 ## Ticket format
 
 ```
-base64url(JSON { sub, topics, exp }) "." base64url(HMAC-SHA256(secret, first part))
+base64url(JSON { sub, topics, exp, cid }) "." base64url(HMAC-SHA256(secret, first part))
 ```
 
-`sub` is the device ID, `topics` the exact topic names the holder may subscribe to, and `exp` the expiry in Unix seconds. `@openmdm/core` exports `verifySignalTicket(token, secret)` for an authorizer to use. It depends only on `node:crypto`. It throws on a malformed, wrongly signed or expired ticket. Treat a throw as a refused connection.
+`sub` is the device ID, `topics` the exact topic names the holder may subscribe to, `exp` the expiry in Unix seconds, and `cid` the MQTT client ID the holder must connect with. Tickets from core before 0.14 have no `cid`; the authorizer then allows any client ID unless `requireClientId` is set.
+
+The client ID is stable per device: `{topicPrefix with / as -}-{deviceId}` (`deviceSignalClientId`). When a device reconnects, the broker drops its previous session, so a socket that died without closing does not linger. The prefix keeps two deployments in one IoT account apart. `@openmdm/core` exports `verifySignalTicket(token, secret)` for an authorizer to use. It depends only on `node:crypto`. It throws on a malformed, wrongly signed or expired ticket. Treat a throw as a refused connection.
 
 A ticket is issued to devices that are `pending`, `enrolled` or `unenrolling`. An unenrolling device still has to fetch its unenroll command. Blocked and unenrolled devices get `null`.
 
@@ -110,7 +112,7 @@ A ticket is issued to devices that are `pending`, `enrolled` or `unenrolling`. A
 ```typescript
 const ticket = await client.getSignalTicket();
 if (ticket) {
-  // connect to ticket.url, present ticket.token, subscribe to ticket.topics,
+  // connect to ticket.url as ticket.clientId, present ticket.token, subscribe to ticket.topics,
   // and call client.getPendingCommands() on every signal.
 }
 ```

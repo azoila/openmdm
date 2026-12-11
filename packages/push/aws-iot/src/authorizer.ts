@@ -4,7 +4,8 @@
  * A device connects over MQTT on WebSocket with the ticket from
  * `GET /agent/signals/ticket` as its password. This Lambda handler checks the
  * ticket's signature and expiry and grants subscribe and receive on exactly
- * the ticket's topics: never publish, and never a wildcard. It needs no
+ * the ticket's topics: never publish, and never a wildcard. A ticket that
+ * names a client ID (core 0.14 and later) allows connecting only with it. It needs no
  * database and no VPC, only the secret the server signs tickets with.
  *
  * @example
@@ -75,6 +76,13 @@ export interface SignalAuthorizerOptions {
   region?: string;
   accountId?: string;
 
+  /**
+   * Refuse tickets that name no client ID (default false). Tickets from
+   * core before 0.14 have none and connect with any client ID; turn this on
+   * once those are gone (they live at most `signals.ttlSeconds`).
+   */
+  requireClientId?: boolean;
+
   /** Structured logger. Defaults to the console-backed logger from core. */
   logger?: Logger;
 
@@ -102,16 +110,24 @@ export function iotPrincipal(subject: string): string {
   return `${readable}x${hash}`;
 }
 
-/** The subscribe-only policy for these topics, with ARNs in this account and region. */
+/**
+ * The subscribe-only policy for these topics, with ARNs in this account and
+ * region. With a client ID, connecting is allowed under that ID only.
+ */
 export function signalPolicy(
   topics: string[],
   where: { partition: string; region: string; accountId: string },
+  clientId?: string,
 ): IotPolicyDocument {
   const arn = `arn:${where.partition}:iot:${where.region}:${where.accountId}`;
   return {
     Version: '2012-10-17',
     Statement: [
-      { Action: 'iot:Connect', Effect: 'Allow', Resource: '*' },
+      {
+        Action: 'iot:Connect',
+        Effect: 'Allow',
+        Resource: clientId === undefined ? '*' : `${arn}:client/${clientId}`,
+      },
       {
         Action: 'iot:Subscribe',
         Effect: 'Allow',
@@ -130,10 +146,9 @@ const DENIED: IotAuthorizerResponse = {
   policyDocuments: [],
 };
 
-/** A topic a ticket may grant: no wildcards, no empty levels, no NUL. */
+/** A topic a ticket may grant: no wildcards, no empty levels (so not empty), no NUL. */
 function isPlainTopic(topic: string): boolean {
   return (
-    topic.length > 0 &&
     !/[+#]/.test(topic) &&
     !topic.includes('\u0000') &&
     !topic.startsWith('$') &&
@@ -152,17 +167,14 @@ export function createSignalAuthorizer(
   const log = (options.logger ?? createConsoleLogger()).child({ component: 'signal-authorizer' });
 
   return async (event, context) => {
+    const mqtt = event.protocolData?.mqtt;
     const deny = (reason: string, extra: Record<string, unknown> = {}) => {
-      log.info(
-        { reason, clientId: event.protocolData?.mqtt?.clientId, ...extra },
-        'Signal connection denied',
-      );
+      log.info({ reason, clientId: mqtt?.clientId, ...extra }, 'Signal connection denied');
       return DENIED;
     };
 
-    const password = event.protocolData?.mqtt?.password;
-    if (!password) return deny('no ticket');
-    const token = Buffer.from(password, 'base64').toString();
+    if (!mqtt?.password) return deny('no ticket');
+    const token = Buffer.from(mqtt.password, 'base64').toString();
 
     const seconds = now();
     let ticket: ReturnType<typeof verifySignalTicket>;
@@ -173,6 +185,12 @@ export function createSignalAuthorizer(
     }
     if (ticket.topics.length === 0 || !ticket.topics.every(isPlainTopic)) {
       return deny('ticket topics are not plain topics', { sub: ticket.sub });
+    }
+    if (ticket.cid === undefined) {
+      if (options.requireClientId) return deny('ticket names no client ID', { sub: ticket.sub });
+    } else if (mqtt.clientId !== ticket.cid) {
+      // Another device's ticket, or a client that ignored the grant's clientId.
+      return deny('client ID does not match the ticket', { sub: ticket.sub });
     }
 
     const [, arnPartition, , arnRegion, arnAccount] = (context?.invokedFunctionArn ?? '').split(
@@ -189,7 +207,7 @@ export function createSignalAuthorizer(
       return DENIED;
     }
 
-    const policy = signalPolicy(ticket.topics, where);
+    const policy = signalPolicy(ticket.topics, where, ticket.cid);
     const document = JSON.stringify(policy);
     if (document.length > POLICY_DOCUMENT_MAX) {
       return deny('policy over the IoT size limit', {
