@@ -25,6 +25,9 @@ a new issue if something is missing.
 | [openmdm-android#37](https://github.com/azoila/openmdm-android/issues/37) | android | `isKioskActive` reports false under soft kiosk (API 24–27) |
 | [openmdm-android#38](https://github.com/azoila/openmdm-android/issues/38) | android | CI: move off deprecated Node 20 actions and `setup-java` v4 |
 | [openmdm-android#31](https://github.com/azoila/openmdm-android/issues/31) | android | Add a LICENSE file |
+| [openmdm-android#47](https://github.com/azoila/openmdm-android/issues/47) | android | Enterprise: provisioning on GMS devices (DPC verification or AMAPI) |
+| [openmdm#79](https://github.com/azoila/openmdm/issues/79) | openmdm | Enterprise: admin SSO (SAML/OIDC) and SCIM |
+| [openmdm#80](https://github.com/azoila/openmdm/issues/80) | both | Enterprise: security and trust package |
 
 ## Next (P2)
 
@@ -48,6 +51,53 @@ a new issue if something is missing.
 | [openmdm-android#44](https://github.com/azoila/openmdm-android/issues/44) | android | Work profile / COPE support |
 | [openmdm-android#45](https://github.com/azoila/openmdm-android/issues/45) | android | Play Integrity attestation at enrollment |
 | [openmdm-android#46](https://github.com/azoila/openmdm-android/issues/46) | android | Guide: recovering a fleet from a TLS pin lockout |
+
+## Enterprise readiness
+
+What an enterprise evaluating OpenMDM will look for, and where the project stands. Gaps are
+labelled [`enterprise`](https://github.com/azoila/openmdm/issues?q=is%3Aissue+label%3Aenterprise)
+(also [in openmdm-android](https://github.com/azoila/openmdm-android/issues?q=is%3Aissue+label%3Aenterprise)).
+P2 and P3 enterprise items are listed here only, not in the tables above.
+
+**Already covered:** tenant isolation, enforced RBAC, audit log with export and purge, durable
+commands, policy versioning with drift detection, signed webhooks, scheduled tasks; on Android,
+kiosk, geofencing, compliance evaluation, certificate install, managed configurations, OS update
+policy and password policy.
+
+**Deal-breakers**: what stops a trial or procurement today.
+
+| Capability | Today | Issue |
+|---|---|---|
+| Provisioning on GMS devices | Play Protect blocks non-allowlisted DPCs; only ADB and AOSP work | [openmdm-android#47](https://github.com/azoila/openmdm-android/issues/47) (P1) |
+| Admin SSO and SCIM | RBAC exists; admin identity left to the host, undocumented | [openmdm#79](https://github.com/azoila/openmdm/issues/79) (P1) |
+| Security and trust evidence | No threat model, review, SBOM or support policy | [openmdm#80](https://github.com/azoila/openmdm/issues/80) (P1) |
+| License for the Android repo | Declared MIT, no LICENSE file | [openmdm-android#31](https://github.com/azoila/openmdm-android/issues/31) (P1) |
+| Platforms beyond Android | No Apple MDM, Windows or macOS | [openmdm#81](https://github.com/azoila/openmdm/issues/81) (P3, decision) |
+
+**Expected**: what procurement checklists ask for.
+
+| Capability | Today | Issue |
+|---|---|---|
+| Lost mode | Separate lock, locate and ring commands | [openmdm-android#48](https://github.com/azoila/openmdm-android/issues/48) (P2) |
+| SIEM event streaming | Audit export and webhooks, no standard stream | [openmdm#82](https://github.com/azoila/openmdm/issues/82) (P2) |
+| Android security and network logging | Not collected | [openmdm-android#49](https://github.com/azoila/openmdm-android/issues/49) (P2) |
+| Approval for destructive actions | Any authorized admin can wipe at once | [openmdm#83](https://github.com/azoila/openmdm/issues/83) (P2) |
+| Certificate enrollment and enterprise Wi-Fi | Installs given certificates only; EAP partly applied | [openmdm-android#50](https://github.com/azoila/openmdm-android/issues/50) (P2) |
+| VPN and proxy policy | Declared, not enforced | [openmdm-android#43](https://github.com/azoila/openmdm-android/issues/43) (P2) |
+| Managed Google Play | APKs from own storage only | [openmdm-android#51](https://github.com/azoila/openmdm-android/issues/51) (P2) |
+| Privacy controls (GDPR, LGPD) | Audit purge only | [openmdm#84](https://github.com/azoila/openmdm/issues/84) (P2) |
+| Scale and operations | No load tests, HA guide or telemetry | [openmdm#85](https://github.com/azoila/openmdm/issues/85) (P2) |
+| API stability | Pre-1.0, no OpenAPI spec | [openmdm#86](https://github.com/azoila/openmdm/issues/86) (P2) |
+
+**Differentiators**: valued, not required.
+
+| Capability | Today | Issue |
+|---|---|---|
+| Remote view and control | Screenshot only | [openmdm-android#52](https://github.com/azoila/openmdm-android/issues/52) (P3) |
+| Conditional access and ITSM | Webhooks only | [openmdm#87](https://github.com/azoila/openmdm/issues/87) (P3) |
+| Inventory and compliance reports | Live dashboard counts only | [openmdm#88](https://github.com/azoila/openmdm/issues/88) (P3) |
+| Work profile / COPE | Fully managed devices only | [openmdm-android#44](https://github.com/azoila/openmdm-android/issues/44) (P3) |
+| Play Integrity attestation | Not used | [openmdm-android#45](https://github.com/azoila/openmdm-android/issues/45) (P3) |
 
 ## Done
 
