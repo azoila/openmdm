@@ -1,5 +1,12 @@
 # @openmdm/cli
 
+## 0.6.6
+
+### Patch Changes
+
+- Updated dependencies [[`ad4df9d`](https://github.com/azoila/openmdm/commit/ad4df9df7cec3d27bbea0b53b872643de280eb88)]:
+  - @openmdm/core@0.14.0
+
 ## 0.6.5
 
 ### Patch Changes
