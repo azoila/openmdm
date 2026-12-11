@@ -9,7 +9,9 @@ import {
   createMDM,
   createSilentLogger,
   DeviceNotFoundError,
+  deviceSignalClientId,
   deviceSignalTopic,
+  isClientIdSafe,
   isTopicSafeId,
   type SignalTicket,
   signSignalTicket,
@@ -122,6 +124,27 @@ const signals: SignalsConfig = {
   url: 'wss://iot.example.com/mqtt?x-amz-customauthorizer-name=signals',
 };
 
+describe('deviceSignalClientId', () => {
+  it('is the prefix with / as -, then the device ID', () => {
+    expect(deviceSignalClientId('acme/prod', 'dev_1-A')).toBe('acme-prod-dev_1-A');
+    expect(deviceSignalClientId('openmdm', 'x')).toBe('openmdm-x');
+  });
+
+  it('throws for an ID that could widen a policy or break the client ID', () => {
+    for (const id of ['a*', 'a?', 'a b', 'a/b', 'x'.repeat(200)]) {
+      expect(() => deviceSignalClientId('openmdm', id)).toThrow();
+    }
+  });
+});
+
+describe('verifySignalTicket client ID', () => {
+  it('rejects a signed ticket whose client ID is not safe', () => {
+    const bad = signSignalTicket({ ...ticket, cid: 'a*' }, SECRET);
+    expect(() => verifySignalTicket(bad, SECRET, NOW)).toThrow('malformed ticket');
+    expect(isClientIdSafe('ok-1_a.b:c')).toBe(true);
+  });
+});
+
 describe('issueSignalTicket', () => {
   it('is null while the signal channel is off', async () => {
     const { mdm, device } = await buildWith(undefined);
@@ -135,16 +158,19 @@ describe('issueSignalTicket', () => {
     const grant = await mdm.issueSignalTicket(device.id, now);
 
     const topics = [`fleet/devices/${device.id}/signals`];
+    const clientId = `fleet-${device.id}`;
     expect(grant).toEqual({
       url: signals.url,
       token: expect.any(String),
       topics,
+      clientId,
       expiresAt: new Date((NOW + 600) * 1000).toISOString(),
     });
     expect(verifySignalTicket(grant?.token ?? '', SECRET, NOW)).toEqual({
       sub: device.id,
       topics,
       exp: NOW + 600,
+      cid: clientId,
     });
   });
 

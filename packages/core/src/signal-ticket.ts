@@ -7,7 +7,7 @@
  * needs no database. A ticket grants subscribe, never publish: devices only
  * listen.
  *
- * Format: `base64url(JSON {sub, topics, exp}) + "." + base64url(HMAC-SHA256)`
+ * Format: `base64url(JSON {sub, topics, exp, cid?}) + "." + base64url(HMAC-SHA256)`
  * over the first part, with `exp` in Unix seconds. Keep this module free of
  * anything but `node:crypto`: an authorizer function imports it alone.
  */
@@ -21,6 +21,11 @@ export interface SignalTicket {
   topics: string[];
   /** Expiry, Unix seconds. */
   exp: number;
+  /**
+   * The MQTT client ID the holder must connect with. Tickets signed before
+   * client IDs existed have none, and an authorizer may then allow any.
+   */
+  cid?: string;
 }
 
 /** A ticket lives as long as the connection it opens. */
@@ -63,7 +68,8 @@ export function verifySignalTicket(
     typeof ticket?.sub !== 'string' ||
     !Array.isArray(ticket.topics) ||
     !ticket.topics.every((topic) => typeof topic === 'string') ||
-    typeof ticket.exp !== 'number'
+    typeof ticket.exp !== 'number' ||
+    (ticket.cid !== undefined && (typeof ticket.cid !== 'string' || !isClientIdSafe(ticket.cid)))
   ) {
     throw new Error('malformed ticket');
   }
@@ -88,4 +94,29 @@ export function deviceSignalTopic(topicPrefix: string, deviceId: string): string
     throw new Error(`Device ID cannot be used in an MQTT topic: ${JSON.stringify(deviceId)}`);
   }
   return `${topicPrefix}/devices/${deviceId}/signals`;
+}
+
+/**
+ * Whether a string can be an MQTT client ID that is also safe inside an IoT
+ * policy resource: 1 to 128 of `[A-Za-z0-9_.:-]`, so no `*` or `?` wildcards
+ * and no leading `$`.
+ */
+export function isClientIdSafe(clientId: string): boolean {
+  return /^[A-Za-z0-9_.:-]{1,128}$/.test(clientId);
+}
+
+/**
+ * The stable MQTT client ID of a device's signal connection:
+ * `{topicPrefix with / as -}-{deviceId}`: prefix `acme/prod` and device
+ * `dev1` give `acme-prod-dev1`. One ID per device, so
+ * the broker drops a device's stale session when it reconnects, and the
+ * prefix keeps two deployments in one IoT account apart. Throws for a device
+ * ID that cannot form a safe client ID.
+ */
+export function deviceSignalClientId(topicPrefix: string, deviceId: string): string {
+  const clientId = `${topicPrefix.replace(/\//g, '-')}-${deviceId}`;
+  if (!isClientIdSafe(clientId)) {
+    throw new Error(`Device ID cannot form an MQTT client ID: ${JSON.stringify(deviceId)}`);
+  }
+  return clientId;
 }

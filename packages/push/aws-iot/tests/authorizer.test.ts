@@ -153,6 +153,34 @@ describe('createSignalAuthorizer', () => {
     expect(JSON.stringify(lines)).not.toContain(reference.split('.')[0]);
   });
 
+  it('with a ticket that names a client ID, allows connecting under that ID only', async () => {
+    const cid = 'openmdm-device-1';
+    const token = signSignalTicket({ sub: 'device-1', topics: [topic], exp, cid }, secret);
+
+    const granted = await authorizer()(event(token, cid), context);
+    expect(granted.isAuthenticated).toBe(true);
+    const connect = (
+      JSON.parse(granted.policyDocuments[0] as string) as {
+        Statement: { Action: string; Resource: string }[];
+      }
+    ).Statement.find((s) => s.Action === 'iot:Connect');
+    expect(connect?.Resource).toBe(`arn:aws:iot:us-east-1:123456789012:client/${cid}`);
+
+    // A random client ID (an agent that ignored the grant) or another device's.
+    expectDenied(await authorizer()(event(token, 'openmdm-agent-1'), context));
+    expectDenied(await authorizer()(event(token, 'openmdm-device-2'), context));
+  });
+
+  it('allows any client ID for a ticket without one, unless told to require it', async () => {
+    expect((await authorizer()(event(reference, 'anything'), context)).isAuthenticated).toBe(true);
+    expectDenied(await authorizer(exp - 600, { requireClientId: true })(event(reference), context));
+  });
+
+  it('refuses a signed ticket whose client ID could widen the policy', async () => {
+    const token = signSignalTicket({ sub: 'device-1', topics: [topic], exp, cid: '*' }, secret);
+    expectDenied(await authorizer()(event(token, '*'), context));
+  });
+
   it('refuses to start without a secret', () => {
     expect(() => createSignalAuthorizer({ secret: '' })).toThrow(/non-empty secret/);
   });

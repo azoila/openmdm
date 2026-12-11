@@ -42,7 +42,12 @@ import { createMemoryPluginStorageAdapter, createPluginStorageAdapter } from './
 import { combinePushAdapters } from './push';
 import { createMessageQueueManager } from './queue';
 import { createScheduleManager } from './schedule';
-import { deviceSignalTopic, SIGNAL_TICKET_TTL_SECONDS, signSignalTicket } from './signal-ticket';
+import {
+  deviceSignalClientId,
+  deviceSignalTopic,
+  SIGNAL_TICKET_TTL_SECONDS,
+  signSignalTicket,
+} from './signal-ticket';
 import { createTenantManager } from './tenant';
 import type {
   Application,
@@ -155,7 +160,9 @@ export { createMessageQueueManager } from './queue';
 export { createScheduleManager } from './schedule';
 export * from './schema';
 export {
+  deviceSignalClientId,
   deviceSignalTopic,
+  isClientIdSafe,
   isTopicSafeId,
   SIGNAL_TICKET_TTL_SECONDS,
   type SignalTicket,
@@ -2238,13 +2245,16 @@ export function createMDM(config: MDMConfig): MDMInstance {
     if (!SIGNAL_STATUSES.has(device.status)) {
       return null;
     }
-    const topics = [deviceSignalTopic(signals.topicPrefix ?? 'openmdm', device.id)];
+    const topicPrefix = signals.topicPrefix ?? 'openmdm';
+    const topics = [deviceSignalTopic(topicPrefix, device.id)];
+    const clientId = deviceSignalClientId(topicPrefix, device.id);
     const exp =
       Math.floor(now.getTime() / 1000) + (signals.ttlSeconds ?? SIGNAL_TICKET_TTL_SECONDS);
     return {
       url: signals.url,
-      token: signSignalTicket({ sub: device.id, topics, exp }, signals.secret),
+      token: signSignalTicket({ sub: device.id, topics, exp, cid: clientId }, signals.secret),
       topics,
+      clientId,
       expiresAt: new Date(exp * 1000).toISOString(),
     };
   };
