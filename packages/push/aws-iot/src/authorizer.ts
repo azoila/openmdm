@@ -146,10 +146,9 @@ const DENIED: IotAuthorizerResponse = {
   policyDocuments: [],
 };
 
-/** A topic a ticket may grant: no wildcards, no empty levels, no NUL. */
+/** A topic a ticket may grant: no wildcards, no empty levels (so not empty), no NUL. */
 function isPlainTopic(topic: string): boolean {
   return (
-    topic.length > 0 &&
     !/[+#]/.test(topic) &&
     !topic.includes('\u0000') &&
     !topic.startsWith('$') &&
@@ -168,17 +167,14 @@ export function createSignalAuthorizer(
   const log = (options.logger ?? createConsoleLogger()).child({ component: 'signal-authorizer' });
 
   return async (event, context) => {
+    const mqtt = event.protocolData?.mqtt;
     const deny = (reason: string, extra: Record<string, unknown> = {}) => {
-      log.info(
-        { reason, clientId: event.protocolData?.mqtt?.clientId, ...extra },
-        'Signal connection denied',
-      );
+      log.info({ reason, clientId: mqtt?.clientId, ...extra }, 'Signal connection denied');
       return DENIED;
     };
 
-    const password = event.protocolData?.mqtt?.password;
-    if (!password) return deny('no ticket');
-    const token = Buffer.from(password, 'base64').toString();
+    if (!mqtt?.password) return deny('no ticket');
+    const token = Buffer.from(mqtt.password, 'base64').toString();
 
     const seconds = now();
     let ticket: ReturnType<typeof verifySignalTicket>;
@@ -192,7 +188,7 @@ export function createSignalAuthorizer(
     }
     if (ticket.cid === undefined) {
       if (options.requireClientId) return deny('ticket names no client ID', { sub: ticket.sub });
-    } else if (event.protocolData?.mqtt?.clientId !== ticket.cid) {
+    } else if (mqtt.clientId !== ticket.cid) {
       // Another device's ticket, or a client that ignored the grant's clientId.
       return deny('client ID does not match the ticket', { sub: ticket.sub });
     }
