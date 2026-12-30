@@ -47,7 +47,7 @@ describe('drizzleAdapter enrollment challenges (e2e, real Postgres)', () => {
     db = connection.db;
     close = connection.close;
 
-    const adapterUntyped = drizzleAdapter(db as never, {
+    const adapterUntyped = drizzleAdapter(db, {
       tables: {
         // Stub the unused tables with any valid table reference so
         // the adapter's type checks pass. This test only exercises

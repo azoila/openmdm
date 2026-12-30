@@ -42,7 +42,7 @@ A single `createMDM(config)` call returns an `MDMInstance`:
 
 ```typescript
 const mdm = createMDM({
-  database: drizzleAdapter(db),   // how to persist
+  database: drizzleAdapter(db, { tables }), // how to persist
   push: fcmPushAdapter({ ... }),  // how to wake devices
   enrollment: { deviceSecret },   // how to validate enrollment
   auth: {

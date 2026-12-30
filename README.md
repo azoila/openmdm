@@ -118,8 +118,7 @@ const db = drizzle(postgres(process.env.DATABASE_URL!), { schema: mdmSchema });
 
 // Create MDM instance
 export const mdm = createMDM({
-  // The cast works around the adapter's db type, which rejects Drizzle's own.
-  database: drizzleAdapter(db as never, {
+  database: drizzleAdapter(db, {
     tables: {
       devices: mdmSchema.mdmDevices,
       policies: mdmSchema.mdmPolicies,
