@@ -127,7 +127,9 @@ try {
 
 ```typescript
 export const mdm = createMDM({
-  database: drizzleAdapter(db, { tables: mdmSchema }),
+  // `tables` maps your Drizzle tables: see Installation. Pinned-key enrollment
+  // also needs `enrollmentChallenges: mdmSchema.mdmEnrollmentChallenges` in it.
+  database: drizzleAdapter(db, { tables }),
   // ...
   enrollment: {
     deviceSecret: process.env.DEVICE_SECRET!, // still needed for the legacy path

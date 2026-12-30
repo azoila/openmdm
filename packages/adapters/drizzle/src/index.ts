@@ -14,7 +14,18 @@
  * const db = drizzle(pool, { schema: mdmSchema });
  *
  * const mdm = createMDM({
- *   database: drizzleAdapter(db),
+ *   database: drizzleAdapter(db, {
+ *     tables: {
+ *       devices: mdmSchema.mdmDevices,
+ *       policies: mdmSchema.mdmPolicies,
+ *       applications: mdmSchema.mdmApplications,
+ *       commands: mdmSchema.mdmCommands,
+ *       events: mdmSchema.mdmEvents,
+ *       groups: mdmSchema.mdmGroups,
+ *       deviceGroups: mdmSchema.mdmDeviceGroups,
+ *       pushTokens: mdmSchema.mdmPushTokens,
+ *     },
+ *   }),
  *   // ...
  * });
  * ```
@@ -97,14 +108,19 @@ import type {
  */
 const txStorage = new AsyncLocalStorage<unknown>();
 
-// Type for Drizzle database instance
+/**
+ * A Drizzle Postgres database, whatever the driver and schema.
+ *
+ * Structural on purpose. Drizzle's own `PgDatabase` has protected members, so
+ * TypeScript rejects it when the app resolves another copy of drizzle-orm's
+ * types than this package does (CommonJS vs ESM, or two installed versions).
+ */
 type DrizzleDB = {
-  select: (columns?: unknown) => unknown;
-  insert: (table: unknown) => unknown;
-  update: (table: unknown) => unknown;
-  delete: (table: unknown) => unknown;
-  query: Record<string, unknown>;
-  transaction: <T>(fn: (tx: DrizzleDB) => Promise<T>) => Promise<T>;
+  select: (...args: any[]) => any;
+  insert: (...args: any[]) => any;
+  update: (...args: any[]) => any;
+  delete: (...args: any[]) => any;
+  transaction: (...args: any[]) => Promise<any>;
 };
 
 export interface DrizzleAdapterOptions {
@@ -1799,7 +1815,7 @@ export function drizzleAdapter(db: DrizzleDB, options: DrizzleAdapterOptions): D
       if (txStorage.getStore()) {
         return fn();
       }
-      return db.transaction(async (tx) => txStorage.run(tx, () => fn()));
+      return db.transaction(async (tx: unknown) => txStorage.run(tx, () => fn()));
     },
   };
 }

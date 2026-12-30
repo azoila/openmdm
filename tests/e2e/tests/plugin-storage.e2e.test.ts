@@ -61,7 +61,7 @@ describe('drizzleAdapter plugin-storage (e2e, real Postgres)', () => {
     // entries for paths this test does not exercise, so we stub them
     // with the plugin-storage table to satisfy the type and avoid
     // loading the rest of the schema.
-    const adapterUntyped = drizzleAdapter(db as never, {
+    const adapterUntyped = drizzleAdapter(db, {
       tables: {
         devices: mdmPluginStorage as never,
         policies: mdmPluginStorage as never,

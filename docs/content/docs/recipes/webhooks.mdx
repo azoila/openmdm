@@ -25,7 +25,8 @@ import { drizzleAdapter } from '@openmdm/drizzle-adapter';
 import { fcmPushAdapter } from '@openmdm/push-fcm';
 
 export const mdm = createMDM({
-  database: drizzleAdapter(db),
+  // `tables` maps your Drizzle tables: see Installation.
+  database: drizzleAdapter(db, { tables }),
   push: fcmPushAdapter({ credentialPath: './firebase-service-account.json' }),
   enrollment: { deviceSecret: process.env.DEVICE_SECRET! },
   // getUser and isAdmin protect the admin routes: see Installation.

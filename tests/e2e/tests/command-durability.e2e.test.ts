@@ -39,7 +39,7 @@ describe('command durability (e2e, real Postgres)', () => {
     db = connection.db;
     close = connection.close;
 
-    adapter = drizzleAdapter(db as never, {
+    adapter = drizzleAdapter(db, {
       tables: {
         devices: mdmDevices,
         commands: mdmCommands,

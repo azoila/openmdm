@@ -34,7 +34,7 @@ describe('tenant isolation (e2e, real Postgres)', () => {
     db = connection.db;
     close = connection.close;
 
-    const adapter = drizzleAdapter(db as never, {
+    const adapter = drizzleAdapter(db, {
       tables: {
         devices: mdmDevices,
         commands: mdmCommands,

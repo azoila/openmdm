@@ -36,25 +36,43 @@ PORT=3000
 SERVER_URL=http://localhost:3000
 `;
 
-const TEMPLATE_CONFIG = `import { createMDM } from '@openmdm/core';
+export const TEMPLATE_CONFIG = `import { createMDM } from '@openmdm/core';
 import { drizzleAdapter } from '@openmdm/drizzle-adapter';
+import { mdmSchema } from '@openmdm/drizzle-adapter/postgres';
 {{pushImport}}
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 
 // Database connection
 const connection = postgres(process.env.DATABASE_URL!);
-const db = drizzle(connection);
+const db = drizzle(connection, { schema: mdmSchema });
 
 // Create MDM instance
 export const mdm = createMDM({
-  database: drizzleAdapter(db),
+  database: drizzleAdapter(db, {
+    tables: {
+      devices: mdmSchema.mdmDevices,
+      policies: mdmSchema.mdmPolicies,
+      applications: mdmSchema.mdmApplications,
+      commands: mdmSchema.mdmCommands,
+      events: mdmSchema.mdmEvents,
+      groups: mdmSchema.mdmGroups,
+      deviceGroups: mdmSchema.mdmDeviceGroups,
+      pushTokens: mdmSchema.mdmPushTokens,
+      appVersions: mdmSchema.mdmAppVersions,
+      rollbacks: mdmSchema.mdmRollbacks,
+      pluginStorage: mdmSchema.mdmPluginStorage,
+    },
+  }),
   {{pushConfig}}
   enrollment: {
     deviceSecret: process.env.DEVICE_SECRET!,
     autoEnroll: true,
   },
   auth: {
+    // TODO: return the signed-in user from your app's session.
+    // Until then every admin route answers 401.
+    getUser: async () => null,
     deviceTokenSecret: process.env.JWT_SECRET!,
   },
   serverUrl: process.env.SERVER_URL,
