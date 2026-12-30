@@ -28,7 +28,8 @@ export const mdm = createMDM({
   database: drizzleAdapter(db),
   push: fcmPushAdapter({ credentialPath: './firebase-service-account.json' }),
   enrollment: { deviceSecret: process.env.DEVICE_SECRET! },
-  auth: { deviceTokenSecret: process.env.JWT_SECRET! },
+  // getUser and isAdmin protect the admin routes: see Installation.
+  auth: { getUser, isAdmin, deviceTokenSecret: process.env.JWT_SECRET! },
 
   webhooks: {
     signingSecret: process.env.WEBHOOK_SECRET!,

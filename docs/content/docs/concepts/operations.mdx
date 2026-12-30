@@ -39,7 +39,8 @@ export const mdm = createMDM({
   database: drizzleAdapter(db, { tables: mdmSchema }),
   push: fcmPushAdapter({ ... }),
   enrollment: { deviceSecret: process.env.DEVICE_SECRET! },
-  auth: { deviceTokenSecret: process.env.JWT_SECRET! },
+  // getUser and isAdmin protect the admin routes: see Installation.
+  auth: { getUser, isAdmin, deviceTokenSecret: process.env.JWT_SECRET! },
 
   // Pino is call-compatible with the Logger interface directly.
   logger: log,

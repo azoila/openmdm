@@ -49,7 +49,7 @@ import { drizzleAdapter } from '@openmdm/drizzle-adapter';
 import { fcmPushAdapter } from '@openmdm/push-fcm';
 
 const mdm = createMDM({
-  database: drizzleAdapter(db), // Your existing database
+  database: drizzleAdapter(db, { tables }), // Your existing database
   push: fcmPushAdapter({
     credentialPath: './firebase-service-account.json',
   }),
@@ -95,9 +95,9 @@ await mdm.devices.sendCommand(deviceId, { type: 'reboot' });
 ### 1. Install
 
 ```bash
-npm install @openmdm/core @openmdm/drizzle-adapter @openmdm/push-fcm
+npm install @openmdm/core @openmdm/drizzle-adapter @openmdm/push-fcm @openmdm/plugin-kiosk @openmdm/hono hono
 # or
-pnpm add @openmdm/core @openmdm/drizzle-adapter @openmdm/push-fcm
+pnpm add @openmdm/core @openmdm/drizzle-adapter @openmdm/push-fcm @openmdm/plugin-kiosk @openmdm/hono hono
 ```
 
 ### 2. Configure
@@ -105,17 +105,37 @@ pnpm add @openmdm/core @openmdm/drizzle-adapter @openmdm/push-fcm
 ```typescript
 import { createMDM } from '@openmdm/core';
 import { drizzleAdapter } from '@openmdm/drizzle-adapter';
+import { mdmSchema } from '@openmdm/drizzle-adapter/postgres';
 import { fcmPushAdapter } from '@openmdm/push-fcm';
 import { kioskPlugin } from '@openmdm/plugin-kiosk';
 import { drizzle } from 'drizzle-orm/postgres-js';
+import type { Context } from 'hono';
 import postgres from 'postgres';
+import { getSessionUser, type User } from './auth'; // your app's own session lookup
 
 // Database connection
-const db = drizzle(postgres(process.env.DATABASE_URL!));
+const db = drizzle(postgres(process.env.DATABASE_URL!), { schema: mdmSchema });
 
 // Create MDM instance
 export const mdm = createMDM({
-  database: drizzleAdapter(db),
+  // The cast works around the adapter's db type, which rejects Drizzle's own.
+  database: drizzleAdapter(db as never, {
+    tables: {
+      devices: mdmSchema.mdmDevices,
+      policies: mdmSchema.mdmPolicies,
+      applications: mdmSchema.mdmApplications,
+      commands: mdmSchema.mdmCommands,
+      events: mdmSchema.mdmEvents,
+      groups: mdmSchema.mdmGroups,
+      deviceGroups: mdmSchema.mdmDeviceGroups,
+      pushTokens: mdmSchema.mdmPushTokens,
+      appVersions: mdmSchema.mdmAppVersions,
+      rollbacks: mdmSchema.mdmRollbacks,
+      // Required for plugins that need cross-instance persistence
+      // (the kiosk plugin's lockout counters are the main example).
+      pluginStorage: mdmSchema.mdmPluginStorage,
+    },
+  }),
   push: fcmPushAdapter({
     credentialPath: './firebase-service-account.json',
   }),
@@ -124,6 +144,12 @@ export const mdm = createMDM({
     autoEnroll: true,
   },
   auth: {
+    // Who is calling the admin routes? Return the signed-in user, or null for a 401.
+    getUser: async <T>(c: unknown) =>
+      (await getSessionUser((c as Context).req.raw)) as T | null,
+    // Optional: without it, any signed-in user can manage devices.
+    isAdmin: async (user) => (user as User).role === 'admin',
+    // Signs the tokens issued to enrolled devices.
     deviceTokenSecret: process.env.JWT_SECRET!,
   },
   webhooks: {
@@ -191,6 +217,11 @@ import { honoAdapter } from '@openmdm/hono';
 const app = new Hono();
 app.route('/mdm', honoAdapter(mdm));
 ```
+
+> [!WARNING]
+> **The admin routes are only protected if you configure `auth.getUser`.** Without the `auth` block,
+> anyone who can reach the server can list devices and send commands; the adapter only logs a warning
+> at startup. Agent routes use device tokens instead and do not call `getUser`.
 
 > **Using Express, Fastify, or Next.js?** Native adapters are on the roadmap for 1.0. In the
 > meantime, the `@openmdm/core` instance exposes all MDM operations as plain functions, so you
