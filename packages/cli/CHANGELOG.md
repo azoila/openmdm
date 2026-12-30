@@ -1,5 +1,13 @@
 # @openmdm/cli
 
+## 0.6.7
+
+### Patch Changes
+
+- [#93](https://github.com/azoila/openmdm/pull/93) [`27d12e4`](https://github.com/azoila/openmdm/commit/27d12e4b2007c6508ddef9966d1d087dc21800c6) Thanks [@andersonkxiass](https://github.com/andersonkxiass)! - `drizzleAdapter` accepts a real Drizzle Postgres database. Its `db` type used to reject every one, so callers needed a cast such as `db as never`, which can now be removed.
+
+  `openmdm init` generates a `src/mdm.ts` that type-checks: it passes the required `tables`, and an `auth.getUser` that denies every admin request until you connect your own session lookup.
+
 ## 0.6.6
 
 ### Patch Changes
