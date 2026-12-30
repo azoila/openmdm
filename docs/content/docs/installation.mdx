@@ -69,7 +69,9 @@ import { drizzleAdapter } from '@openmdm/drizzle-adapter';
 import { mdmSchema } from '@openmdm/drizzle-adapter/postgres';
 import { fcmPushAdapter } from '@openmdm/push-fcm';
 import { drizzle } from 'drizzle-orm/postgres-js';
+import type { Context } from 'hono';
 import postgres from 'postgres';
+import { getSessionUser, type User } from './auth'; // your app's own session lookup
 
 const client = postgres(process.env.DATABASE_URL!);
 const db = drizzle(client, { schema: mdmSchema });
@@ -112,6 +114,12 @@ export const mdm = createMDM({
   },
 
   auth: {
+    // Who is calling the admin routes? Return the signed-in user, or
+    // null for a 401. Receives the Hono context.
+    getUser: async <T>(c: unknown) =>
+      (await getSessionUser((c as Context).req.raw)) as T | null,
+    // Optional: without it, any signed-in user can manage devices.
+    isAdmin: async (user) => (user as User).role === 'admin',
     // Secret used to sign device-facing JWTs after enrollment.
     deviceTokenSecret: process.env.JWT_SECRET!,
   },
@@ -128,6 +136,8 @@ export const mdm = createMDM({
 ```
 
 That's the whole SDK boot. `mdm` is an object with `mdm.devices`, `mdm.policies`, `mdm.commands`, `mdm.apps`, `mdm.groups`, `mdm.push`, `mdm.on(...)`, and more. You import it anywhere in your app that needs to talk to devices.
+
+> **`auth.getUser` is what protects your admin routes.** OpenMDM authenticates devices with its own tokens, but only your app knows who its admins are. `getSessionUser` stands for the session lookup you already have. If you leave out the `auth` block, anyone who can reach the server can list devices and send commands; the Hono adapter only logs a warning at startup. If you keep the block but leave out `getUser`, admin routes fail with a 500.
 
 ## Environment variables
 
